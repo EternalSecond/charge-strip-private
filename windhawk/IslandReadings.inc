@@ -19,11 +19,26 @@ static std::wstring ChargeStripReadings() {
     auto ticks = [](FILETIME t) {
         return (static_cast<ULONGLONG>(t.dwHighDateTime) << 32) | t.dwLowDateTime;
     };
-    if (!ok || (ticks(now) > ticks(written) && ticks(now) - ticks(written) > 350000000ULL)) return {};
+    if (!ok) return {};
+    bool stale = ticks(now) > ticks(written) && ticks(now) - ticks(written) > 350000000ULL;
     int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes, read, nullptr, 0);
     if (size <= 0) return {};
     std::wstring result(size, L'\0');
     MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes, read, result.data(), size);
+    if (stale) {
+        // Keep only the last configured slots, never the last measured values.
+        auto end = result.find(L'\n');
+        if (end == std::wstring::npos) return {};
+        auto battery = result.substr(0, end);
+        std::wstring placeholder = battery.find_first_not_of(L"\r") == std::wstring::npos ? L"" :
+            battery.find(L',') == std::wstring::npos ? L"-1" : L"-1,-1";
+        result.replace(0, end, placeholder);
+        for (size_t tab = result.find(L'\t'); tab != std::wstring::npos; tab = result.find(L'\t', tab + 2)) {
+            auto finish = result.find(L'\n', tab);
+            if (finish == std::wstring::npos) finish = result.size();
+            result.replace(tab + 1, finish - tab - 1, L"\u2014");
+        }
+    }
     return result;
 }
 
@@ -90,7 +105,7 @@ static StackPanel MakeChargeStripReadings() {
     strip.Children().Append(resources);
     winrt::Windows::UI::Xaml::DispatcherTimer timer;
     timer.Interval(std::chrono::milliseconds(1200));
-    timer.Tick([host = winrt::make_weak(strip), a = winrt::make_weak(batteries), b = winrt::make_weak(resources), last = std::wstring{}](auto const&, auto const&) mutable {
+    auto update = [host = winrt::make_weak(strip), a = winrt::make_weak(batteries), b = winrt::make_weak(resources), last = std::wstring{}]() mutable {
         try {
             auto container = host.get();
             auto battery = a.get();
@@ -180,7 +195,9 @@ static StackPanel MakeChargeStripReadings() {
                 UpdateIslandPlacement(true);
             }
         } catch (...) {}
-    });
+    };
+    update();
+    timer.Tick([update](auto const&, auto const&) mutable { update(); });
     strip.Loaded([timer](auto const&, auto const&) { timer.Start(); });
     strip.Unloaded([timer](auto const&, auto const&) { timer.Stop(); });
     timer.Start();

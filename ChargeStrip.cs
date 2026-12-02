@@ -51,6 +51,7 @@ internal sealed class Strip : ApplicationContext
     private SettingsWindow editor;
     private bool polling, disposed;
     private int quickBatteryRetries = 16;
+    private int lastIslandBatterySlots;
 
     internal StripSettings Current { get { return draft ?? saved; } }
     internal IList<BatteryReading> AllReadings { get { return rows; } }
@@ -120,8 +121,18 @@ internal sealed class Strip : ApplicationContext
         try
         {
             if (!Current.UseExistingIsland) { File.Delete(path); return; }
+            if (lastIslandBatterySlots == 0 && rows.Count == 0 && File.Exists(path))
+            {
+                string prior;
+                using (var reader = File.OpenText(path)) prior = reader.ReadLine();
+                if (!string.IsNullOrWhiteSpace(prior))
+                    lastIslandBatterySlots = Math.Min(2, prior.Split(',').Length);
+            }
             var battery = Current.ModuleVisible("batteries")
-                ? Readings.Take(2).Select(row => row.Percent.GetValueOrDefault(-1).ToString()) : Enumerable.Empty<string>();
+                ? Readings.Take(2).Select(row => row.Percent.GetValueOrDefault(-1).ToString()).ToList() : new List<string>();
+            if (Current.ModuleVisible("batteries") && quickBatteryRetries > 0)
+                while (battery.Count < lastIslandBatterySlots) battery.Add("-1");
+            lastIslandBatterySlots = battery.Count;
             var metrics = Current.ModuleVisible("resources") ? Current.VisibleMetrics(true).ToArray() : new ResourceMetric[0];
             if (Current.ModuleVisible("resources") && metrics.Length == 0) metrics = Current.VisibleMetrics(false).Take(2).ToArray();
             var lines = new List<string> { string.Join(",", battery), Current.Icons, Current.Text };
