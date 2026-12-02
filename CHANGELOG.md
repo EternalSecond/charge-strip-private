@@ -1,5 +1,14 @@
 ﻿# Changelog
 
+## Unreleased
+
+- Added a standalone taskbar strip for batteries, media, and PC resources with saved module order, visibility, and position.
+- Added Windows media-session controls with cached artwork and source-dependent playback actions.
+- Added an optional integration with Island Media Controls 1.0.0 that places battery and resource buttons beside its player.
+- Added the six-card resource dashboard and live top-process views for CPU, RAM, and GPU in Windhawk mode. Disk and network process views display an unavailable state.
+- Fixed startup ordering so Windhawk can display readings when Charge Strip starts later, including when media is idle. Added background retries for late Arctis USB readings.
+- Added a low-charge alert for the Arctis headset, with one notification per cycle and a separate rearm threshold.
+
 ## 0.6.0
 
 - Added a native tray button for CPU, RAM, GPU, system drive usage, and network throughput.
